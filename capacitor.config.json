@@ -1,0 +1,6 @@
+{
+  "appId": "com.yourname.cricketscorer",
+  "appName": "Cricket Scorer",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}

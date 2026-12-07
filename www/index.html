@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cricket Scorer</title>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--tx:#14211a;--mu:#5d6b63;--bd:#dfe5e0;--pr:#0f7a43;--pt:#fff;--ac:#e8f3ec;--dg:#c0392b;--wk:#c0392b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+:root[data-theme=dark]{--bg:#0f1512;--card:#18211c;--tx:#e8efea;--mu:#93a39a;--bd:#27342d;--pr:#2fbf71;--pt:#04140b;--ac:#1d2e25;--dg:#ff6b5b;--wk:#ff6b5b;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:8px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
+header h1{font-size:18px;margin:0;flex:1;cursor:pointer}
+main{max-width:680px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 12px;font-size:18px}h3{margin:14px 0 6px;font-size:15px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+textarea{min-height:110px;resize:vertical}
+button{font:inherit;cursor:pointer;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:10px 14px}
+button.p{background:var(--pr);color:var(--pt);border-color:var(--pr);font-weight:600}
+button.d{color:var(--dg)}button.b{width:100%;margin-top:14px;padding:13px}
+.row{display:flex;gap:8px;align-items:center}.sp{justify-content:space-between}.mu{color:var(--mu);font-size:14px}.sm{font-size:12px;color:var(--mu)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}.tabs .on{background:var(--ac);border-color:var(--pr);font-weight:600}
+.err{color:var(--dg);font-size:14px;margin-top:10px}
+.score{font-size:44px;font-weight:800;line-height:1}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.pad button{padding:18px 0;font-size:22px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:8px 12px;font-size:14px;border-radius:20px}.chips .on{background:var(--pr);color:var(--pt);border-color:var(--pr)}.chips .on.w{background:var(--wk);border-color:var(--wk);color:#fff}
+.ball{min-width:36px;height:36px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--ac);font-weight:700;font-size:13px;padding:0 6px}.ball.w{background:var(--wk);color:#fff}
+.banner{background:var(--ac);border:1px solid var(--pr);border-radius:12px;padding:12px;margin-bottom:14px}
+.ov{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px;z-index:20}.ov .card{max-width:340px;width:100%;margin:0}
+.li{padding:12px 0;border-top:1px solid var(--bd)}.li:first-of-type{border-top:0}
+.scr{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:7px 4px;text-align:right;border-top:1px solid var(--bd);white-space:nowrap}th{color:var(--mu);font-weight:600;font-size:12px;border-top:0}th:first-child,td:first-child{text-align:left;white-space:normal}
+</style>
+</head>
+<body>
+<header id="hd"></header>
+<main id="app"></main>
+<div id="md"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const b64=u=>btoa(String.fromCharCode(...u));
+const unb=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function hash(p,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveBits']);return b64(new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,256)))}
+const S0=()=>({user:null,view:'auth',tab:'login',mid:null,ext:'r',wk:false,err:'',ms:[],mt:'live'});
+let S=S0(),fails=0,lock=0;
+let theme=ls.get('cs_theme',null)||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+const setTheme=t=>{theme=t;document.documentElement.dataset.theme=t;ls.set('cs_theme',t)};setTheme(theme);
+const save=()=>ls.set('cs_m2_'+S.user.id,S.ms);
+const cur=()=>S.ms.find(m=>m.id===S.mid);
+const leg=e=>e.t!=='wd'&&e.t!=='nb';
+const tot=e=>e.r+(leg(e)?0:1);
+const batR=e=>(e.t==='r'||e.t==='nb')?e.r:0;
+const bowlR=e=>e.t==='r'?e.r:(e.t==='wd'||e.t==='nb')?e.r+1:0;
+const ovs=b=>Math.floor(b/6)+'.'+b%6;
+const P=(m,t,x)=>m.pl[t][x];
+function st(i){let r=0,w=0,b=0,x=0;for(const e of i.log){r+=tot(e);if(e.w)w++;if(leg(e))b++;if(e.t==='wd')x+=1+e.r;else if(e.t==='nb')x+=1;else if(e.t==='b'||e.t==='lb')x+=e.r}return{r,w,b,x}}
+const target=m=>st(m.inn[0]).r+1;
+function done(m){const i=m.inn[m.cur],s=st(i);return s.w>=Math.min(10,m.pl[i.bat].length-1)||s.b>=m.overs*6||(m.cur===1&&s.r>=target(m))}
+function lbl(e){const n=e.r;let t=e.t==='r'?''+n:e.t==='wd'?'Wd'+(n?'+'+n:''):e.t==='nb'?'Nb'+(n?'+'+n:''):(e.t==='b'?'B':'LB')+n;return e.w?(t==='0'?'W':t+'W'):t}
+function thisOver(i){let c=[],l=0,f=0;for(const e of i.log){if(f){c=[];f=0}c.push(e);if(leg(e)){l++;if(l%6===0)f=1}}return c}
+function bat(m,k){const i=m.inn[k],B={},ord=[],fow=[],bt=i.bat,bw=1-bt;let L=0,R=0;
+ const add=p=>{if(p!=null&&!(p in B)){B[p]={r:0,b:0,f:0,s:0,out:''};ord.push(p)}};
+ for(const e of i.log){add(e.pre.s);add(e.pre.n);add(e.bt);const x=B[e.bt];
+  if(x){x.r+=batR(e);if(e.t!=='wd')x.b++;if(e.t==='r'||e.t==='nb'){if(e.r===4)x.f++;if(e.r===6)x.s++}}
+  R+=tot(e);if(leg(e))L++;
+  if(e.w){add(e.w.o);const bn=P(m,bw,e.bw),fn=e.w.f>=0?P(m,bw,e.w.f):'',q=e.w.k;
+   B[e.w.o].out=q==='Run out'?'run out'+(fn?' ('+fn+')':''):q==='Caught'?'c '+(fn||'sub')+' b '+bn:q==='Stumped'?'st '+(fn||'wk')+' b '+bn:q==='LBW'?'lbw b '+bn:q==='Bowled'?'b '+bn:'hit wicket b '+bn;
+   fow.push(`${R}-${fow.length+1} (${P(m,bt,e.w.o)}, ${ovs(L)} ov)`)}}
+ add(i.s);add(i.n);return{B,ord,fow}}
+function bowl(m,k){const i=m.inn[k],B={},ord=[],O={};let L=0;
+ for(const e of i.log){const p=e.bw;if(!(p in B)){B[p]={b:0,r:0,w:0,m:0};ord.push(p)}const x=B[p],key=p+':'+Math.floor(L/6);O[key]=O[key]||{r:0,n:0};
+  x.r+=bowlR(e);O[key].r+=bowlR(e);if(leg(e)){x.b++;O[key].n++;L++}if(e.w&&e.w.k!=='Run out')x.w++}
+ for(const key in O)if(O[key].n===6&&O[key].r===0)B[key.split(':')[0]].m++;
+ return{B,ord}}
+const sr=(r,b)=>b?(r*100/b).toFixed(1):'0.0',eco=(r,b)=>b?(r*6/b).toFixed(1):'0.0';
+const balls=a=>a.map(e=>`<span class="ball ${e.w?'w':''}">${lbl(e)}</span>`).join('')||'<span class="mu">No balls yet</span>';
+const opts=(arr,sel)=>arr.map(x=>`<option value="${x[0]}"${x[0]===sel?' selected':''}>${esc(x[1])}</option>`).join('');
+
+function head(){$('#hd').innerHTML=`<h1 data-a="home">🏏 Cricket Scorer</h1><button data-a="theme" aria-label="Toggle theme">${theme==='dark'?'☀️':'🌙'}</button>${S.user?`<button data-a="logout">Log out</button>`:''}`}
+function authV(){const l=S.tab==='login';return`<div class="card"><div class="tabs"><button data-a="tab" data-v="login" class="${l?'on':''}">Log in</button><button data-a="tab" data-v="reg" class="${l?'':'on'}">Sign up</button></div>
+${l?'':`<label for="nm">Your name</label><input id="nm" maxlength="40" autocomplete="name">`}
+<label for="us">Username</label><input id="us" maxlength="30" autocomplete="username" autocapitalize="none">
+<label for="pw">Password${l?'':' (min 6 characters)'}</label><input id="pw" type="password" autocomplete="${l?'current-password':'new-password'}">
+${l?`<label class="row" style="margin-top:12px"><input id="rm" type="checkbox" style="width:auto"> Keep me signed in</label>`:''}
+<button class="p b" data-a="${l?'login':'reg'}">${l?'Log in':'Create account'}</button>
+<div class="err">${esc(S.err)}</div><p class="mu">Accounts and matches are stored on this device. Passwords are salted and hashed, never saved in plain text.</p></div>`}
+function homeV(){const L=S.ms.slice().sort((a,b)=>b.ts-a.ts);return`<p class="mu">Welcome, ${esc(S.user.name)}</p><button class="p b" style="margin:0 0 14px" data-a="new">＋ New match</button>
+<div class="card"><h2>Your matches</h2>${L.length?L.map(m=>{const i=m.inn[m.cur],s=st(i);return`<div class="li"><div class="row sp"><b>${esc(m.t[0])} vs ${esc(m.t[1])}</b><span class="mu">${m.overs} ov</span></div>
+<div class="mu">${m.status==='done'?esc(m.result):'In progress · '+esc(m.t[i.bat])+' '+s.r+'/'+s.w}</div>
+<div class="row" style="margin-top:8px"><button data-a="open" data-v="${m.id}">${m.status==='done'?'Scorecard':'Resume'}</button><button class="d" data-a="del" data-v="${m.id}">Delete</button></div></div>`}).join(''):'<p class="mu">No matches yet. Start your first one!</p>'}</div>`}
+function newV(){return`<div class="card"><h2>New match</h2>
+<div class="g2"><div><label for="ta">Team A</label><input id="ta" maxlength="30" value="Team A"></div><div><label for="tb">Team B</label><input id="tb" maxlength="30" value="Team B"></div></div>
+<div class="g2"><div><label for="pa">Team A players (one per line)</label><textarea id="pa" placeholder="Leave blank for Player 1–11"></textarea></div><div><label for="pb">Team B players (one per line)</label><textarea id="pb" placeholder="Leave blank for Player 1–11"></textarea></div></div>
+<label for="ov">Overs per innings</label><input id="ov" type="number" min="1" max="50" value="10" inputmode="numeric">
+<div class="g2"><div><label for="tw">Toss won by</label><select id="tw"><option value="0">Team A</option><option value="1">Team B</option></select></div><div><label for="el">Elected to</label><select id="el"><option value="bat">Bat</option><option value="bowl">Bowl</option></select></div></div>
+<div class="err">${esc(S.err)}</div><button class="p b" data-a="start">Start match</button><button class="b" data-a="home">Cancel</button></div>`}
+function cardV(m,k){const i=m.inn[k],s=st(i),A=bat(m,k),Bo=bowl(m,k),bt=i.bat,bw=1-bt;
+ const dnb=m.pl[bt].map((n,x)=>x).filter(x=>!(x in A.B));
+ return`<div class="card"><div class="row sp"><b>${esc(m.t[bt])}</b><b>${s.r}/${s.w} <span class="mu">(${ovs(s.b)} ov)</span></b></div>
+<div class="scr"><table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>${A.ord.map(p=>{const x=A.B[p];return`<tr><td><b>${esc(P(m,bt,p))}</b><div class="sm">${esc(x.out||(m.status==='done'||k<m.cur?'not out':'batting'))}</div></td><td><b>${x.r}</b></td><td>${x.b}</td><td>${x.f}</td><td>${x.s}</td><td>${sr(x.r,x.b)}</td></tr>`}).join('')}</table></div>
+<div class="mu" style="margin-top:6px">Extras: ${s.x} · Total: ${s.r}/${s.w} (${ovs(s.b)} ov)</div>
+${dnb.length?`<div class="mu">Did not bat: ${dnb.map(x=>esc(P(m,bt,x))).join(', ')}</div>`:''}
+${A.fow.length?`<h3>Fall of wickets</h3><div class="mu">${A.fow.map(esc).join(' · ')}</div>`:''}
+<h3>Bowling · ${esc(m.t[bw])}</h3><div class="scr"><table><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Eco</th></tr>${Bo.ord.map(p=>{const x=Bo.B[p];return`<tr><td><b>${esc(P(m,bw,p))}</b></td><td>${ovs(x.b)}</td><td>${x.m}</td><td>${x.r}</td><td><b>${x.w}</b></td><td>${eco(x.r,x.b)}</td></tr>`}).join('')||'<tr><td colspan="6" class="mu">No overs bowled</td></tr>'}</table></div></div>`}
+function matchV(m){const i=m.inn[m.cur],s=st(i),fin=m.status==='done',d=done(m),t=m.cur===1?target(m):0,bt=i.bat,bw=1-bt;
+ if(fin)return`<div class="banner"><b>${esc(m.result)}</b></div>${cardV(m,0)}${cardV(m,1)}<button class="b" data-a="home">Back to matches</button>`;
+ const tabs=`<div class="tabs"><button data-a="mt" data-v="live" class="${S.mt==='live'?'on':''}">Live</button><button data-a="mt" data-v="card" class="${S.mt==='card'?'on':''}">Scorecard</button></div>`;
+ if(S.mt==='card')return tabs+(m.cur?cardV(m,0):'')+cardV(m,m.cur)+`<button class="b" data-a="home">Save &amp; exit</button>`;
+ const crr=s.b?(s.r*6/s.b).toFixed(2):'0.00',left=m.overs*6-s.b,A=bat(m,m.cur),Bo=bowl(m,m.cur);
+ let info=`CRR ${crr}`;if(t)info+=` · Need ${Math.max(t-s.r,0)} from ${left} balls`+(left>0&&t>s.r?` · RRR ${((t-s.r)*6/left).toFixed(2)}`:'');
+ const avail=m.pl[bt].map((n,x)=>x).filter(x=>!(x in A.B)),bowlers=m.pl[bw].map((n,x)=>x).filter(x=>x!==i.lb);
+ const needs=!d&&(i.s==null||i.n==null||i.b==null);
+ const sel=(id,lab,arr,pi,tt)=>`<label for="${id}">${lab}</label><select id="${id}">${opts(arr.map(x=>[x,P(m,tt,x)]),-1)}</select>`;
+ const bRow=p=>{const x=A.B[p]||{r:0,b:0,f:0,s:0};return`<tr><td><b>${esc(P(m,bt,p))}${p===i.s?' *':''}</b></td><td><b>${x.r}</b></td><td>${x.b}</td><td>${x.f}</td><td>${x.s}</td><td>${sr(x.r,x.b)}</td></tr>`};
+ const cr=[i.s,i.n].filter(x=>x!=null),bo=i.b!=null?(Bo.B[i.b]||{b:0,r:0,w:0,m:0}):null;
+ const E=[['r','Normal'],['wd','Wide'],['nb','No ball'],['b','Bye'],['lb','Leg bye']];
+ const pad=`<div class="card"><div class="chips" style="margin-bottom:10px">${E.map(x=>`<button data-a="ext" data-v="${x[0]}" class="${S.ext===x[0]?'on':''}">${x[1]}</button>`).join('')}<button data-a="wk" class="${S.wk?'on w':''}">Wicket</button></div>
+${S.wk?`<div class="g2"><div><label for="wt">Dismissal</label><select id="wt">${opts(['Bowled','Caught','LBW','Run out','Stumped','Hit wicket'].map(x=>[x,x]),'Bowled')}</select></div><div><label for="wo">Run out: who</label><select id="wo"><option value="s">${esc(P(m,bt,i.s))} (striker)</option><option value="n">${esc(P(m,bt,i.n))} (non-striker)</option></select></div></div>
+<label for="wf">Fielder (optional)</label><select id="wf"><option value="-1">—</option>${opts(m.pl[bw].map((n,x)=>[''+x,n]),'')}</select>`:''}
+<div class="pad" style="margin-top:10px">${[0,1,2,3,4,6].map(n=>`<button data-a="run" data-v="${n}">${n}</button>`).join('')}</div>
+<div class="mu" style="margin-top:8px">${S.ext==='r'?'':'Tap runs scored (penalty run for wide/no ball is added automatically).'}</div><div class="err">${esc(S.err)}</div></div>`;
+ const need=`<div class="card"><h2>${i.s==null&&i.n==null?'Select openers &amp; bowler':'Select next player'}</h2>${i.s==null?sel('sel_s',i.n==null?'Striker':'New batter',avail,0,bt):''}${i.n==null?sel('sel_n',i.s==null?'Non-striker':'New batter',avail,0,bt):''}${i.b==null?sel('sel_b','Bowler',bowlers,0,bw):''}<div class="err">${esc(S.err)}</div><button class="p b" data-a="setp">Confirm</button></div>`;
+ return tabs+`<div class="card"><div class="mu">${esc(m.t[bt])} batting · Innings ${m.cur+1}</div><div class="score">${s.r}/${s.w}</div><div class="mu">${ovs(s.b)} / ${m.overs} overs · Extras ${s.x}</div><div class="mu">${info}</div>${t?`<div class="mu">Target ${t}</div>`:''}</div>
+${d?`<div class="banner"><b>${m.cur===0?'Innings complete.':'Match complete.'}</b><button class="p b" data-a="${m.cur===0?'next':'fin'}">${m.cur===0?'Start 2nd innings':'Finish match'}</button></div>`:''}
+${cr.length?`<div class="card scr"><table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>${cr.map(bRow).join('')}</table>${bo?`<table><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Eco</th></tr><tr><td><b>${esc(P(m,bw,i.b))}</b></td><td>${ovs(bo.b)}</td><td>${bo.m}</td><td>${bo.r}</td><td><b>${bo.w}</b></td><td>${eco(bo.r,bo.b)}</td></tr></table>`:''}</div>`:''}
+<div class="card"><div class="mu" style="margin-bottom:8px">This over</div><div class="chips">${balls(thisOver(i))}</div></div>
+${d?'':needs?need:pad}
+<div class="row"><button style="flex:1" data-a="undo">↶ Undo</button>${d?'':`<button style="flex:1" class="d" data-a="end">End ${m.cur?'match':'innings'}</button>`}</div>
+<button class="b" data-a="home">Save &amp; exit</button>`}
+function render(){head();const m=S.view==='match'?cur():null;$('#app').innerHTML=S.view==='auth'?authV():S.view==='new'?newV():m?matchV(m):homeV();window.scrollTo(0,0)}
+function confirmM(msg,fn){$('#md').innerHTML=`<div class="ov"><div class="card"><p>${esc(msg)}</p><div class="row"><button style="flex:1" data-a="no">Cancel</button><button class="p" style="flex:1" data-a="yes">Confirm</button></div></div></div>`;confirmM.f=fn}
+const closeM=()=>$('#md').innerHTML='';
+function finish(m){const a=st(m.inn[0]),b=st(m.inn[1]),n1=m.t[m.inn[0].bat],n2=m.t[m.inn[1].bat],wl=m.pl[m.inn[1].bat].length-1-b.w;
+ m.result=b.r>a.r?`${n2} won by ${wl} wicket${wl===1?'':'s'}`:b.r===a.r?'Match tied':`${n1} won by ${a.r-b.r} runs`;m.status='done'}
+function roster(txt,n){const l=txt.split('\n').map(x=>x.trim().slice(0,30)).filter(Boolean);return l.length?l:Array.from({length:11},(_,x)=>'Player '+(x+1))}
+function ball(m,e0){const i=m.inn[m.cur],pre={s:i.s,n:i.n,b:i.b,l:i.lb},e={...e0,bt:i.s,bw:i.b,pre};i.log.push(e);
+ if(e.w){if(i.s===e.w.o)i.s=null;else i.n=null}
+ if(e.r%2===1)[i.s,i.n]=[i.n,i.s];
+ if(leg(e)&&st(i).b%6===0){[i.s,i.n]=[i.n,i.s];i.lb=i.b;i.b=null}}
+async function go(act,v){
+const val=id=>($(id)?$(id).value:'').trim(),m=cur();
+if(act==='theme'){setTheme(theme==='dark'?'light':'dark');return render()}
+if(act==='tab'){S.tab=v;S.err='';return render()}
+if(act==='logout'){sessionStorage.removeItem('cs_s');localStorage.removeItem('cs_s');S=S0();return render()}
+if(act==='reg'||act==='login'){
+ const u=val('#us').toLowerCase(),p=$('#pw').value,users=ls.get('cs_users',[]);
+ if(Date.now()<lock){S.err='Too many attempts. Please wait a moment.';return render()}
+ if(!/^[a-z0-9_.-]{3,30}$/.test(u)){S.err='Username: 3–30 letters, numbers, . _ -';return render()}
+ if(!window.crypto||!crypto.subtle){S.err='Secure context required (use https or the app build).';return render()}
+ let usr;
+ if(act==='reg'){const nm=val('#nm');if(!nm){S.err='Please enter your name.';return render()}
+  if(p.length<6){S.err='Password must be at least 6 characters.';return render()}
+  if(users.some(x=>x.u===u)){S.err='That username is taken.';return render()}
+  const salt=crypto.getRandomValues(new Uint8Array(16));usr={id:'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),u,name:nm,salt:b64(salt),h:await hash(p,salt)};users.push(usr);ls.set('cs_users',users)}
+ else{usr=users.find(x=>x.u===u);if(!usr||await hash(p,unb(usr.salt))!==usr.h){if(++fails>=5){lock=Date.now()+30000;fails=0}S.err='Incorrect username or password.';return render()}}
+ fails=0;const rm=$('#rm')&&$('#rm').checked;try{(rm?localStorage:sessionStorage).setItem('cs_s',usr.id)}catch(e){}
+ S.user={id:usr.id,name:usr.name};S.ms=ls.get('cs_m2_'+usr.id,[]);S.view='home';S.err='';return render()}
+if(!S.user)return;
+if(act==='home'){S.view='home';S.err='';return render()}
+if(act==='new'){S.view='new';S.err='';return render()}
+if(act==='start'){const a=val('#ta'),b=val('#tb'),o=parseInt($('#ov').value,10),pa=roster($('#pa').value,0),pb=roster($('#pb').value,1);
+ if(!a||!b||a.toLowerCase()===b.toLowerCase()){S.err='Enter two different team names.';return render()}
+ if(!(o>=1&&o<=50)){S.err='Overs must be between 1 and 50.';return render()}
+ for(const L of[pa,pb])if(L.length<2||L.length>15||new Set(L.map(x=>x.toLowerCase())).size!==L.length){S.err='Each team needs 2–15 players with unique names.';return render()}
+ const tw=+$('#tw').value,bat=($('#el').value==='bat')?tw:1-tw,I=b2=>({bat:b2,log:[],s:null,n:null,b:null,lb:null});
+ const nm={id:'m'+Date.now().toString(36),ts:Date.now(),t:[a,b],pl:[pa,pb],overs:o,toss:tw,cur:0,status:'live',result:'',inn:[I(bat),I(1-bat)]};
+ S.ms.push(nm);save();S.mid=nm.id;S.view='match';S.mt='live';S.ext='r';S.wk=false;S.err='';return render()}
+if(act==='open'){S.mid=v;S.view='match';S.mt='live';S.ext='r';S.wk=false;S.err='';return render()}
+if(act==='del'){return confirmM('Delete this match permanently?',()=>{S.ms=S.ms.filter(x=>x.id!==v);save();render()})}
+if(!m)return;
+if(act==='mt'){S.mt=v;return render()}
+if(act==='ext'){S.ext=v;S.err='';return render()}
+if(act==='wk'){S.wk=!S.wk;S.err='';return render()}
+if(act==='setp'){const i=m.inn[m.cur],g=id=>$(id)?+$(id).value:null,s=g('#sel_s'),n=g('#sel_n'),b=g('#sel_b');
+ if(s!=null&&n!=null&&s===n){S.err='Striker and non-striker must be different.';return render()}
+ if(s!=null)i.s=s;if(n!=null)i.n=n;if(b!=null)i.b=b;S.err='';save();return render()}
+if(act==='run'){const i=m.inn[m.cur];if(done(m)||i.s==null||i.n==null||i.b==null)return;const e={r:+v,t:S.ext};
+ if(S.wk){const q=$('#wt').value,okq=e.t==='nb'?q==='Run out':e.t==='wd'?(q==='Run out'||q==='Stumped'):true;
+  if(!okq){S.err=e.t==='nb'?'Only a run out is possible on a no ball.':'Only run out or stumped is possible on a wide.';return render()}
+  const who=q==='Run out'&&$('#wo').value==='n'?i.n:i.s;e.w={k:q,o:who,f:q==='Bowled'||q==='LBW'||q==='Hit wicket'?-1:+$('#wf').value}}
+ ball(m,e);S.ext='r';S.wk=false;S.err='';save();return render()}
+if(act==='undo'){const i=m.inn[m.cur],e=i.log.pop();if(e){i.s=e.pre.s;i.n=e.pre.n;i.b=e.pre.b;i.lb=e.pre.l}S.ext='r';S.wk=false;S.err='';save();return render()}
+if(act==='next'){m.cur=1;S.mt='live';save();return render()}
+if(act==='fin'){finish(m);save();return render()}
+if(act==='end'){return confirmM(m.cur?'End the match now?':'End this innings now?',()=>{m.cur?finish(m):(m.cur=1);save();render()})}
+}
+$('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&S.view==='auth')go(S.tab==='login'?'login':'reg')});
+document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a;
+ if(a==='yes'){const f=confirmM.f;closeM();f&&f();return}if(a==='no'){closeM();return}go(a,el.dataset.v)});
+(function init(){let id=null;try{id=sessionStorage.getItem('cs_s')||localStorage.getItem('cs_s')}catch(e){}
+ const u=ls.get('cs_users',[]).find(x=>x.id===id);if(u){S.user={id:u.id,name:u.name};S.ms=ls.get('cs_m2_'+u.id,[]);S.view='home'}render()})();
+</script>
+</body>
+</html>
